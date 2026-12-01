@@ -2,6 +2,7 @@
 
 import { useState, useEffect } from "react";
 import { supabase } from "@/lib/supabase";
+import { toast } from "sonner";
 
 // Daftar Divisi
 const divisiOptions = [
@@ -29,9 +30,8 @@ export default function PengurusPage() {
   const [divisi, setDivisi] = useState("");
   const [jabatan, setJabatan] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
-  const [pesanError, setPesanError] = useState("");
   
-  // State untuk Edit (Menyimpan ID yang sedang diedit)
+  // State untuk Edit
   const [editId, setEditId] = useState<string | null>(null);
 
   // State untuk menampung data dari database
@@ -54,23 +54,36 @@ export default function PengurusPage() {
     fetchPengurus();
   }, []);
 
-  // Fungsi untuk menghapus data
-    const handleHapus = async (id: string, nama: string) => {
-    const konfirmasi = window.confirm(`Apakah Anda yakin ingin menghapus data ${nama}?`);
-    if (!konfirmasi) return;
+  // Fungsi untuk mereset form dan menutup modal
+  const closeModalAndReset = () => {
+    setIsModalOpen(false);
+    setEditId(null);
+    setNama(""); setNim(""); setDivisi(""); setJabatan("");
+  };
 
-    try {
-      // 1. Hapus dari database Supabase
-      const { error } = await supabase.from("profiles").delete().eq("id", id);
-      if (error) throw error;
-      
-      // 2. HAPUS DARI TAMPILAN (Supaya langsung hilang tanpa refresh)
-      setListPengurus((prevList) => prevList.filter((item) => item.id !== id));
-      
-      alert("Data berhasil dihapus.");
-    } catch (error: any) {
-      alert("Gagal menghapus data: " + error.message);
-    }
+  // Fungsi untuk menghapus data (Dengan Toast Konfirmasi)
+  const handleHapus = async (id: string, nama: string) => {
+    toast(`Hapus data ${nama}?`, {
+      description: "Tindakan ini tidak bisa dibatalkan.",
+      action: {
+        label: "Hapus",
+        onClick: async () => {
+          try {
+            const { error } = await supabase.from("profiles").delete().eq("id", id);
+            if (error) throw error;
+            
+            setListPengurus((prevList) => prevList.filter((item) => item.id !== id));
+            toast.success("Data berhasil dihapus!");
+          } catch (error: any) {
+            toast.error("Gagal menghapus data: " + error.message);
+          }
+        },
+      },
+      cancel: {
+        label: "Batal",
+        onClick: () => {},
+      },
+    });
   };
 
   // Fungsi untuk membuka modal edit dan mengisi form
@@ -79,23 +92,14 @@ export default function PengurusPage() {
     setNim(pengurus.nim || "");
     setDivisi(pengurus.divisi || "");
     setJabatan(pengurus.jabatan || "");
-    setEditId(pengurus.id); // Tandai bahwa ini proses edit
+    setEditId(pengurus.id);
     setIsModalOpen(true);
-  };
-
-  // Fungsi untuk mereset form dan menutup modal
-  const closeModalAndReset = () => {
-    setIsModalOpen(false);
-    setEditId(null);
-    setNama(""); setNim(""); setDivisi(""); setJabatan("");
-    setPesanError("");
   };
 
   // Fungsi untuk menyimpan data (Tambah / Edit)
   const handleSimpan = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsSubmitting(true);
-    setPesanError("");
 
     try {
       // --- LOGIKA JIKA SEDANG EDIT ---
@@ -111,7 +115,7 @@ export default function PengurusPage() {
           .eq("id", editId);
 
         if (error) throw error;
-        alert("Data berhasil diperbarui!");
+        toast.success("Data berhasil diperbarui!");
       } 
       // --- LOGIKA JIKA SEDANG TAMBAH BARU ---
       else {
@@ -145,7 +149,9 @@ export default function PengurusPage() {
               },
             ]);
             if (profileError) throw profileError;
-            alert(`Berhasil menambahkan ${nama} sebagai ${divisi}!\nAkun Login dibuat.\nUsername: ${safeUsername}\nPassword: ${passwordDefault}`);
+            toast.success(`Berhasil menambahkan ${nama}!`, {
+              description: `Akun Login: ${safeUsername} | Password: ${passwordDefault}`,
+            });
           }
         } else {
           // Hanya Simpan Profil (Tanpa Akun)
@@ -163,7 +169,7 @@ export default function PengurusPage() {
           ]);
 
           if (profileError) throw profileError;
-          alert(`Berhasil menambahkan ${nama} ke Data Pengurus.`);
+          toast.success(`Berhasil menambahkan ${nama} ke Data Pengurus.`);
         }
       }
 
@@ -171,7 +177,7 @@ export default function PengurusPage() {
       fetchPengurus();
 
     } catch (error: any) {
-      setPesanError(error.message || "Terjadi kesalahan sistem.");
+      toast.error("Gagal menyimpan", { description: error.message });
     } finally {
       setIsSubmitting(false);
     }
@@ -204,7 +210,7 @@ export default function PengurusPage() {
         {activeTab === "semua" && currentUserRole === "ketua" && (
           <button 
             onClick={() => {
-              closeModalAndReset(); // Pastikan form kosong sebelum buka
+              closeModalAndReset();
               setIsModalOpen(true);
             }}
             className="group relative inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] rounded-full hover:from-[#1e3a8a] hover:to-[#0a192f] hover:shadow-[0_0_20px_rgba(30,58,138,0.4)] hover:-translate-y-0.5 active:translate-y-0"
@@ -402,13 +408,6 @@ export default function PengurusPage() {
                   />
                 </div>
               </div>
-              
-              {/* Pesan Error */}
-              {pesanError && (
-                <div className="text-red-500 text-sm font-medium bg-red-50 p-3 rounded-lg border border-red-200">
-                  {pesanError}
-                </div>
-              )}
 
               {/* Tombol Aksi */}
               <div className="pt-6 flex gap-3">
@@ -426,4 +425,4 @@ export default function PengurusPage() {
 
     </div>
   );
-}   
+}
