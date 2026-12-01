@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
+import { supabase } from "@/lib/supabase";
 
 // Daftar Divisi
 const divisiOptions = [
@@ -19,10 +20,170 @@ export default function PengurusPage() {
   const [activeTab, setActiveTab] = useState("semua");
   const [isModalOpen, setIsModalOpen] = useState(false);
   
-  // SIMULASI HAK AKSES: 
-  // Ganti menjadi "pengurus_biasa" untuk melihat tampilan tanpa tombol tambah.
-  // Ganti menjadi "ketua" untuk melihat tampilan dengan tombol tambah.
-  const currentUserRole = "ketua";
+  // SIMULASI HAK AKSES
+  const currentUserRole = "ketua"; 
+
+  // State untuk form
+  const [nama, setNama] = useState("");
+  const [nim, setNim] = useState("");
+  const [divisi, setDivisi] = useState("");
+  const [jabatan, setJabatan] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
+  const [pesanError, setPesanError] = useState("");
+  
+  // State untuk Edit (Menyimpan ID yang sedang diedit)
+  const [editId, setEditId] = useState<string | null>(null);
+
+  // State untuk menampung data dari database
+  const [listPengurus, setListPengurus] = useState<any[]>([]);
+
+  // Fungsi untuk mengambil data dari tabel profiles
+  const fetchPengurus = async () => {
+    const { data, error } = await supabase
+      .from("profiles")
+      .select("*")
+      .order("created_at", { ascending: false });
+
+    if (!error && data) {
+      setListPengurus(data);
+    }
+  };
+
+  // Jalankan fetchPengurus saat halaman dimuat
+  useEffect(() => {
+    fetchPengurus();
+  }, []);
+
+  // Fungsi untuk menghapus data
+    const handleHapus = async (id: string, nama: string) => {
+    const konfirmasi = window.confirm(`Apakah Anda yakin ingin menghapus data ${nama}?`);
+    if (!konfirmasi) return;
+
+    try {
+      // 1. Hapus dari database Supabase
+      const { error } = await supabase.from("profiles").delete().eq("id", id);
+      if (error) throw error;
+      
+      // 2. HAPUS DARI TAMPILAN (Supaya langsung hilang tanpa refresh)
+      setListPengurus((prevList) => prevList.filter((item) => item.id !== id));
+      
+      alert("Data berhasil dihapus.");
+    } catch (error: any) {
+      alert("Gagal menghapus data: " + error.message);
+    }
+  };
+
+  // Fungsi untuk membuka modal edit dan mengisi form
+  const handleEditKlik = (pengurus: any) => {
+    setNama(pengurus.full_name || "");
+    setNim(pengurus.nim || "");
+    setDivisi(pengurus.divisi || "");
+    setJabatan(pengurus.jabatan || "");
+    setEditId(pengurus.id); // Tandai bahwa ini proses edit
+    setIsModalOpen(true);
+  };
+
+  // Fungsi untuk mereset form dan menutup modal
+  const closeModalAndReset = () => {
+    setIsModalOpen(false);
+    setEditId(null);
+    setNama(""); setNim(""); setDivisi(""); setJabatan("");
+    setPesanError("");
+  };
+
+  // Fungsi untuk menyimpan data (Tambah / Edit)
+  const handleSimpan = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setIsSubmitting(true);
+    setPesanError("");
+
+    try {
+      // --- LOGIKA JIKA SEDANG EDIT ---
+      if (editId) {
+        const { error } = await supabase
+          .from("profiles")
+          .update({
+            full_name: nama,
+            nim: nim,
+            divisi: divisi,
+            jabatan: jabatan,
+          })
+          .eq("id", editId);
+
+        if (error) throw error;
+        alert("Data berhasil diperbarui!");
+      } 
+      // --- LOGIKA JIKA SEDANG TAMBAH BARU ---
+      else {
+        const isDPO = divisi === "Departemen PO";
+        const isBPH = divisi === "Badan Pengurus Harian";
+        const harusPunyaAkun = isDPO || isBPH;
+
+        if (harusPunyaAkun) {
+          // Buat Akun Login
+          const safeUsername = nama.toLowerCase().replace(/[^a-z0-9]/g, ""); 
+          const emailPalsu = `${safeUsername}${Math.floor(Math.random() * 1000)}@dposync.com`;
+          const passwordDefault = "dposync123"; 
+
+          const { data: authData, error: authError } = await supabase.auth.signUp({
+            email: emailPalsu,
+            password: passwordDefault,
+          });
+
+          if (authError) throw authError;
+
+          if (authData.user) {
+            const { error: profileError } = await supabase.from("profiles").insert([
+              {
+                id: authData.user.id,
+                username: safeUsername,
+                full_name: nama,
+                nim: nim,
+                divisi: divisi,
+                jabatan: jabatan,
+                role: isDPO ? "pengurus_dpo" : "bph",
+              },
+            ]);
+            if (profileError) throw profileError;
+            alert(`Berhasil menambahkan ${nama} sebagai ${divisi}!\nAkun Login dibuat.\nUsername: ${safeUsername}\nPassword: ${passwordDefault}`);
+          }
+        } else {
+          // Hanya Simpan Profil (Tanpa Akun)
+          const idAcak = crypto.randomUUID();
+          const { error: profileError } = await supabase.from("profiles").insert([
+            {
+              id: idAcak,
+              username: null, 
+              full_name: nama,
+              nim: nim,
+              divisi: divisi,
+              jabatan: jabatan,
+              role: "anggota_biasa",
+            },
+          ]);
+
+          if (profileError) throw profileError;
+          alert(`Berhasil menambahkan ${nama} ke Data Pengurus.`);
+        }
+      }
+
+      closeModalAndReset();
+      fetchPengurus();
+
+    } catch (error: any) {
+      setPesanError(error.message || "Terjadi kesalahan sistem.");
+    } finally {
+      setIsSubmitting(false);
+    }
+  };
+
+  // Filter data berdasarkan Tab
+  const filteredPengurus = listPengurus.filter((p) => {
+    if (activeTab === "dpo") {
+      return p.divisi === "Departemen PO";
+    }
+    return true;
+  });
 
   return (
     <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500">
@@ -39,10 +200,13 @@ export default function PengurusPage() {
           <p className="text-slate-500 text-sm">Direktori lengkap seluruh pengurus HIMASANTIKA.</p>
         </div>
         
-        {/* TOMBOL TAMBAH PENGURUS (Hanya Muncul untuk Ketua) */}
+        {/* TOMBOL TAMBAH PENGURUS */}
         {activeTab === "semua" && currentUserRole === "ketua" && (
           <button 
-            onClick={() => setIsModalOpen(true)}
+            onClick={() => {
+              closeModalAndReset(); // Pastikan form kosong sebelum buka
+              setIsModalOpen(true);
+            }}
             className="group relative inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] rounded-full hover:from-[#1e3a8a] hover:to-[#0a192f] hover:shadow-[0_0_20px_rgba(30,58,138,0.4)] hover:-translate-y-0.5 active:translate-y-0"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" className="w-4 h-4 transition-transform duration-300 group-hover:rotate-90">
@@ -87,121 +251,139 @@ export default function PengurusPage() {
           </div>
         </div>
 
-        {/* ISI KONTEN TAB */}
+        {/* ISI KONTEN TABEL */}
         <div className="p-0 overflow-x-auto">
-          {activeTab === "semua" ? (
-            <table className="w-full text-left border-collapse">
-              <thead>
-                <tr className="bg-slate-50/80 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
-                  <th className="px-6 py-4 font-bold">Nama Lengkap</th>
-                  <th className="px-6 py-4 font-bold">NIM</th>
-                  <th className="px-6 py-4 font-bold">Divisi</th>
-                  <th className="px-6 py-4 font-bold">Jabatan</th>
-                  <th className="px-6 py-4 font-bold text-center">Aksi</th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-100">
-                {/* Data Dummy 1 */}
-                <tr className="hover:bg-slate-50/80 transition-colors group">
-                  <td className="px-6 py-4 whitespace-nowrap">
-                    <div className="flex items-center gap-3">
-                      <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs shadow-sm">HR</div>
-                      <span className="font-bold text-slate-800">Haris Rizki</span>
-                    </div>
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-slate-600">202401001</td>
-                  <td className="px-6 py-4 text-sm text-slate-600">
-                    <span className="bg-slate-100 text-slate-700 px-3 py-1 rounded-md text-xs font-bold border border-slate-200">Departemen PO</span>
-                  </td>
-                  <td className="px-6 py-4 text-sm font-medium text-slate-600">Ketua Divisi</td>
-                  <td className="px-6 py-4 text-center">
-                    {/* Tombol Aksi (Edit/Hapus) hanya muncul untuk Ketua */}
-                    {currentUserRole === "ketua" ? (
-                      <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
-                        <button className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit">
-                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" /></svg>
-                        </button>
-                        <button className="p-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors" title="Hapus">
-                          <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
-                        </button>
+          <table className="w-full text-left border-collapse">
+            <thead>
+              <tr className="bg-slate-50/80 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+                <th className="px-6 py-4 font-bold">Nama Lengkap</th>
+                <th className="px-6 py-4 font-bold">NIM</th>
+                <th className="px-6 py-4 font-bold">Divisi</th>
+                <th className="px-6 py-4 font-bold">Jabatan</th>
+                <th className="px-6 py-4 font-bold text-center">Aksi</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-slate-100">
+              {filteredPengurus.length > 0 ? (
+                filteredPengurus.map((pengurus) => (
+                  <tr key={pengurus.id} className="hover:bg-slate-50/80 transition-colors group">
+                    <td className="px-6 py-4 whitespace-nowrap">
+                      <div className="flex items-center gap-3">
+                        <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs shadow-sm">
+                          {pengurus.full_name?.substring(0, 2).toUpperCase() || "??"}
+                        </div>
+                        <span className="font-bold text-slate-800">{pengurus.full_name}</span>
                       </div>
-                    ) : (
-                      <span className="text-xs text-slate-400 italic">Read-only</span>
-                    )}
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-slate-600">{pengurus.nim || "-"}</td>
+                    <td className="px-6 py-4 text-sm text-slate-600">
+                      <span className="bg-slate-100 text-slate-700 px-3 py-1 rounded-md text-xs font-bold border border-slate-200">
+                        {pengurus.divisi}
+                      </span>
+                    </td>
+                    <td className="px-6 py-4 text-sm font-medium text-slate-600">{pengurus.jabatan || "-"}</td>
+                    <td className="px-6 py-4 text-center">
+                      {currentUserRole === "ketua" ? (
+                        <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
+                          <button 
+                            onClick={() => handleEditKlik(pengurus)}
+                            className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" /></svg>
+                          </button>
+                          <button 
+                            onClick={() => handleHapus(pengurus.id, pengurus.full_name)}
+                            className="p-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors" title="Hapus"
+                          >
+                            <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
+                          </button>
+                        </div>
+                      ) : (
+                        <span className="text-xs text-slate-400 italic">Read-only</span>
+                      )}
+                    </td>
+                  </tr>
+                ))
+              ) : (
+                <tr>
+                  <td colSpan={5} className="px-6 py-8 text-center text-slate-500">
+                    Belum ada data pengurus untuk tab ini. Silakan tambah data baru.
                   </td>
                 </tr>
-              </tbody>
-            </table>
-          ) : (
-            /* TAMPILAN KHUSUS PENGURUS DPO */
-            <div className="p-8">
-              <div className="flex justify-between items-center mb-6">
-                <div>
-                  <h3 className="text-lg font-bold text-slate-800">Struktur Pengurus DPO</h3>
-                  <p className="text-sm text-slate-500">Daftar anggota yang tergabung dalam Departemen PO.</p>
-                </div>
-                
-                {/* Tombol Pilih dari Data Pengurus (Hanya untuk Ketua) */}
-                {currentUserRole === "ketua" && (
-                  <button className="group flex items-center gap-2 px-5 py-2.5 text-sm font-bold text-white bg-blue-700 hover:bg-blue-800 rounded-lg transition-all duration-300 shadow-md hover:shadow-lg transform hover:-translate-y-0.5">
-                    <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="3" stroke="currentColor" className="w-4 h-4 transition-transform duration-300 group-hover:rotate-90">
-                      <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
-                    </svg>
-                    Pilih dari Data Pengurus
-                  </button>
-                )}
-              </div>
-              
-              <div className="text-center py-12 bg-slate-50 rounded-xl border border-dashed border-slate-300">
-                <p className="text-slate-500 font-medium">Belum ada anggota yang ditambahkan ke DPO.</p>
-                <p className="text-slate-400 text-sm mt-1">Silakan klik tombol di atas untuk memilih dari daftar pengurus keseluruhan.</p>
-              </div>
-            </div>
-          )}
+              )}
+            </tbody>
+          </table>
         </div>
       </div>
 
-      {/* POPUP MODAL TAMBAH PENGURUS */}
+      {/* POPUP MODAL TAMBAH / EDIT PENGURUS */}
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-[#0a192f]/60 backdrop-blur-sm transition-opacity" onClick={() => setIsModalOpen(false)}></div>
+          <div className="absolute inset-0 bg-[#0a192f]/60 backdrop-blur-sm transition-opacity" onClick={closeModalAndReset}></div>
           
           <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-300 border border-slate-100">
             <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-gradient-to-r from-slate-50 to-white">
               <div>
-                <h2 className="text-xl font-extrabold text-[#0a192f]">Tambah Pengurus</h2>
-                <p className="text-xs text-slate-500 mt-1">Masukkan data pengurus baru dengan lengkap.</p>
+                <h2 className="text-xl font-extrabold text-[#0a192f]">
+                  {editId ? "Edit Data Pengurus" : "Tambah Pengurus"}
+                </h2>
+                <p className="text-xs text-slate-500 mt-1">
+                  {editId ? "Perbarui informasi pengurus di bawah ini." : "Masukkan data pengurus baru dengan lengkap."}
+                </p>
               </div>
-              <button onClick={() => setIsModalOpen(false)} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors">
+              <button onClick={closeModalAndReset} className="p-2 text-slate-400 hover:text-red-500 hover:bg-red-50 rounded-full transition-colors">
                 <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M6 18L18 6M6 6l12 12" /></svg>
               </button>
             </div>
             
-            <form className="p-8 space-y-5">
+            <form onSubmit={handleSimpan} className="p-8 space-y-5">
+              
+              {/* Input Nama */}
               <div className="group">
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 group-focus-within:text-blue-800 transition-colors">Nama Lengkap</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-800 transition-colors">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15.75 6a3.75 3.75 0 11-7.5 0 3.75 3.75 0 017.5 0zM4.501 20.118a7.5 7.5 0 0114.998 0A17.933 17.933 0 0112 21.75c-2.676 0-5.216-.584-7.499-1.632z" /></svg>
                   </div>
-                  <input type="text" className="w-full pl-11 pr-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all" placeholder="Masukkan nama lengkap..." />
+                  <input 
+                    type="text" 
+                    value={nama}
+                    onChange={(e) => setNama(e.target.value)}
+                    required
+                    className="w-full pl-11 pr-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all" 
+                    placeholder="Masukkan nama lengkap..." 
+                  />
                 </div>
               </div>
 
+              {/* Input NIM */}
               <div className="group">
                 <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 group-focus-within:text-blue-800 transition-colors">NIM</label>
                 <div className="relative">
                   <div className="absolute inset-y-0 left-0 pl-4 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-800 transition-colors">
                     <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-5 h-5"><path strokeLinecap="round" strokeLinejoin="round" d="M15 9h3.75M15 12h3.75M15 15h3.75M4.5 19.5h15a2.25 2.25 0 002.25-2.25V6.75A2.25 2.25 0 0019.5 4.5h-15a2.25 2.25 0 00-2.25 2.25v10.5A2.25 2.25 0 004.5 19.5zm6-10.125a1.875 1.875 0 11-3.75 0 1.875 1.875 0 013.75 0zm1.294 6.336a6.721 6.721 0 01-3.17.789 6.721 6.721 0 01-3.168-.789 3.376 3.376 0 016.338 0z" /></svg>
                   </div>
-                  <input type="text" className="w-full pl-11 pr-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all" placeholder="Masukkan NIM..." />
+                  <input 
+                    type="text" 
+                    value={nim}
+                    onChange={(e) => setNim(e.target.value)}
+                    required
+                    className="w-full pl-11 pr-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all" 
+                    placeholder="Masukkan NIM..." 
+                  />
                 </div>
               </div>
 
+              {/* Input Divisi & Jabatan */}
               <div className="grid grid-cols-2 gap-5">
                 <div className="group">
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 group-focus-within:text-blue-800 transition-colors">Divisi</label>
-                  <select className="w-full px-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all appearance-none cursor-pointer">
+                  <select 
+                    value={divisi}
+                    onChange={(e) => setDivisi(e.target.value)}
+                    required
+                    className="w-full px-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all appearance-none cursor-pointer"
+                  >
                     <option value="">Pilih Divisi</option>
                     {divisiOptions.map((div, index) => (
                       <option key={index} value={div}>{div}</option>
@@ -210,16 +392,31 @@ export default function PengurusPage() {
                 </div>
                 <div className="group">
                   <label className="block text-xs font-bold text-slate-700 uppercase tracking-wider mb-2 group-focus-within:text-blue-800 transition-colors">Jabatan</label>
-                  <input type="text" className="w-full px-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all" placeholder="Cth: Anggota" />
+                  <input 
+                    type="text" 
+                    value={jabatan}
+                    onChange={(e) => setJabatan(e.target.value)}
+                    required
+                    className="w-full px-4 py-3.5 bg-white border-2 border-slate-200 rounded-xl text-sm font-medium text-slate-900 placeholder:text-slate-400 focus:outline-none focus:border-blue-800 focus:ring-4 focus:ring-blue-800/10 transition-all" 
+                    placeholder="Cth: Anggota" 
+                  />
                 </div>
               </div>
               
+              {/* Pesan Error */}
+              {pesanError && (
+                <div className="text-red-500 text-sm font-medium bg-red-50 p-3 rounded-lg border border-red-200">
+                  {pesanError}
+                </div>
+              )}
+
+              {/* Tombol Aksi */}
               <div className="pt-6 flex gap-3">
-                <button type="button" onClick={() => setIsModalOpen(false)} className="flex-1 px-4 py-3.5 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all">
+                <button type="button" onClick={closeModalAndReset} className="flex-1 px-4 py-3.5 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all">
                   Batal
                 </button>
-                <button type="submit" className="flex-1 px-4 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] hover:from-[#1e3a8a] hover:to-[#0a192f] rounded-xl shadow-lg shadow-blue-900/20 transition-all transform hover:-translate-y-0.5">
-                  Simpan Data
+                <button type="submit" disabled={isSubmitting} className="flex-1 px-4 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] hover:from-[#1e3a8a] hover:to-[#0a192f] rounded-xl shadow-lg shadow-blue-900/20 transition-all transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                  {isSubmitting ? "Memproses..." : (editId ? "Simpan Perubahan" : "Simpan Data")}
                 </button>
               </div>
             </form>
@@ -229,4 +426,4 @@ export default function PengurusPage() {
 
     </div>
   );
-}
+}   
