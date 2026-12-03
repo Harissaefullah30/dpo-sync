@@ -37,6 +37,9 @@ export default function PengurusPage() {
   // State untuk menampung data dari database
   const [listPengurus, setListPengurus] = useState<any[]>([]);
 
+    // State untuk pencarian
+  const [searchQuery, setSearchQuery] = useState("");
+
   // Fungsi untuk mengambil data dari tabel profiles
   const fetchPengurus = async () => {
     const { data, error } = await supabase
@@ -188,11 +191,18 @@ export default function PengurusPage() {
   };
 
   // Filter data berdasarkan Tab
+    // Filter data berdasarkan Tab dan Pencarian
   const filteredPengurus = listPengurus.filter((p) => {
-    if (activeTab === "dpo") {
-      return p.divisi === "Departemen PO";
-    }
-    return true;
+    // 1. Cek apakah cocok dengan Tab yang dipilih
+    const matchTab = activeTab === "dpo" ? p.divisi === "Departemen PO" : true;
+    
+    // 2. Cek apakah cocok dengan teks pencarian (Nama atau NIM)
+    const matchSearch = 
+      (p.full_name?.toLowerCase() || "").includes(searchQuery.toLowerCase()) ||
+      (p.nim?.toLowerCase() || "").includes(searchQuery.toLowerCase());
+
+    // Tampilkan data jika cocok dengan Tab DAN cocok dengan Pencarian
+    return matchTab && matchSearch;
   });
 
   return (
@@ -248,13 +258,15 @@ export default function PengurusPage() {
           </div>
 
           <div className="relative w-full sm:w-72 group">
-            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-400 group-focus-within:text-blue-800 transition-colors">
-              <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4">
-                <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
-              </svg>
-            </div>
-            <input 
+            <div className="absolute inset-y-0 left-0 pl-3.5 flex items-center pointer-events-none text-slate-700 group-focus-within:text-blue-800 transition-colors">
+  <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth={2.5} stroke="currentColor" className="w-5 h-5">
+    <path strokeLinecap="round" strokeLinejoin="round" d="M21 21l-5.197-5.197m0 0A7.5 7.5 0 105.196 5.196a7.5 7.5 0 0010.607 10.607z" />
+  </svg>
+</div>
+                        <input 
               type="text" 
+              value={searchQuery}
+              onChange={(e) => setSearchQuery(e.target.value)}
               placeholder="Cari nama atau NIM..." 
               className="w-full pl-10 pr-4 py-2.5 bg-white/70 backdrop-blur-sm text-sm text-slate-900 border border-white/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0a192f] focus:border-transparent transition-all shadow-sm"
             />
