@@ -42,9 +42,13 @@ export default function PengurusPage() {
     const { data, error } = await supabase
       .from("profiles")
       .select("*")
-      .order("created_at", { ascending: false });
+      .order("divisi", { ascending: true, nullsFirst: false })       
+      .order("full_name", { ascending: true, nullsFirst: false });   
 
-    if (!error && data) {
+    if (error) {
+      console.error("Gagal mengambil data:", error);
+      toast.error("Gagal memuat data pengurus.");
+    } else if (data) {
       setListPengurus(data);
     }
   };
@@ -192,14 +196,14 @@ export default function PengurusPage() {
   });
 
   return (
-    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500">
+    <div className="max-w-6xl mx-auto space-y-6 animate-in fade-in duration-500 pb-24">
       
       {/* HEADER HALAMAN */}
       <div className="flex flex-col md:flex-row md:items-end justify-between gap-4">
         <div>
           <div className="flex items-center gap-3 mb-1">
             <h1 className="text-2xl font-extrabold text-slate-800 tracking-tight">Data Pengurus</h1>
-            <span className="bg-blue-100 text-blue-800 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider">
+            <span className="bg-blue-100/80 text-blue-800 text-[10px] font-bold px-2.5 py-1 rounded-full uppercase tracking-wider backdrop-blur-sm">
               Periode 2025/2026
             </span>
           </div>
@@ -213,7 +217,7 @@ export default function PengurusPage() {
               closeModalAndReset();
               setIsModalOpen(true);
             }}
-            className="group relative inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-white transition-all duration-300 bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] rounded-full hover:from-[#1e3a8a] hover:to-[#0a192f] hover:shadow-[0_0_20px_rgba(30,58,138,0.4)] hover:-translate-y-0.5 active:translate-y-0"
+            className="group relative inline-flex items-center justify-center gap-2 px-6 py-3 text-sm font-bold text-white transition-all duration-300 bg-[#0a192f] rounded-full hover:bg-blue-900 hover:shadow-[0_0_20px_rgba(30,58,138,0.4)] hover:-translate-y-0.5 active:translate-y-0"
           >
             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2.5" stroke="currentColor" className="w-4 h-4 transition-transform duration-300 group-hover:rotate-90">
               <path strokeLinecap="round" strokeLinejoin="round" d="M12 4.5v15m7.5-7.5h-15" />
@@ -223,21 +227,21 @@ export default function PengurusPage() {
         )}
       </div>
 
-      {/* KARTU UTAMA TABEL */}
-      <div className="bg-white rounded-2xl shadow-[0_8px_30px_rgb(0,0,0,0.04)] border border-slate-200 overflow-hidden">
+      {/* KARTU UTAMA TABEL (Efek Kaca) */}
+      <div className="bg-white/60 backdrop-blur-2xl rounded-2xl shadow-[0_8px_32px_rgba(0,0,0,0.08)] border border-white/80 overflow-hidden relative z-10">
         
         {/* Navigasi Tab & Search */}
-        <div className="p-5 border-b border-slate-100 flex flex-col sm:flex-row justify-between items-center gap-4 bg-slate-50/50">
-          <div className="flex space-x-1 bg-slate-200/60 p-1 rounded-xl w-full sm:w-auto">
+        <div className="p-5 border-b border-white/50 flex flex-col sm:flex-row justify-between items-center gap-4 bg-white/40">
+          <div className="flex space-x-1 bg-slate-200/50 p-1 rounded-xl w-full sm:w-auto backdrop-blur-sm">
             <button 
               onClick={() => setActiveTab("semua")}
-              className={`px-5 py-2 text-sm font-bold rounded-lg transition-all duration-300 ${activeTab === "semua" ? "bg-white text-[#0a192f] shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              className={`px-5 py-2 text-sm font-bold rounded-lg transition-all duration-300 ${activeTab === "semua" ? "bg-white text-[#0a192f] shadow-sm" : "text-slate-600 hover:text-slate-800"}`}
             >
               Semua Pengurus
             </button>
             <button 
               onClick={() => setActiveTab("dpo")}
-              className={`px-5 py-2 text-sm font-bold rounded-lg transition-all duration-300 ${activeTab === "dpo" ? "bg-white text-[#0a192f] shadow-sm" : "text-slate-500 hover:text-slate-700"}`}
+              className={`px-5 py-2 text-sm font-bold rounded-lg transition-all duration-300 ${activeTab === "dpo" ? "bg-white text-[#0a192f] shadow-sm" : "text-slate-600 hover:text-slate-800"}`}
             >
               Pengurus DPO
             </button>
@@ -252,7 +256,7 @@ export default function PengurusPage() {
             <input 
               type="text" 
               placeholder="Cari nama atau NIM..." 
-              className="w-full pl-10 pr-4 py-2.5 bg-white text-sm text-slate-900 border border-slate-300 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0a192f] focus:border-transparent transition-all shadow-sm"
+              className="w-full pl-10 pr-4 py-2.5 bg-white/70 backdrop-blur-sm text-sm text-slate-900 border border-white/50 rounded-xl focus:outline-none focus:ring-2 focus:ring-[#0a192f] focus:border-transparent transition-all shadow-sm"
             />
           </div>
         </div>
@@ -261,7 +265,7 @@ export default function PengurusPage() {
         <div className="p-0 overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
-              <tr className="bg-slate-50/80 border-b border-slate-200 text-xs uppercase tracking-wider text-slate-500">
+              <tr className="bg-white/40 border-b border-white/50 text-xs uppercase tracking-wider text-slate-500 backdrop-blur-sm">
                 <th className="px-6 py-4 font-bold">Nama Lengkap</th>
                 <th className="px-6 py-4 font-bold">NIM</th>
                 <th className="px-6 py-4 font-bold">Divisi</th>
@@ -269,10 +273,10 @@ export default function PengurusPage() {
                 <th className="px-6 py-4 font-bold text-center">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-100">
+            <tbody className="divide-y divide-white/40">
               {filteredPengurus.length > 0 ? (
                 filteredPengurus.map((pengurus) => (
-                  <tr key={pengurus.id} className="hover:bg-slate-50/80 transition-colors group">
+                  <tr key={pengurus.id} className="hover:bg-white/50 transition-colors group">
                     <td className="px-6 py-4 whitespace-nowrap">
                       <div className="flex items-center gap-3">
                         <div className="w-9 h-9 rounded-full bg-blue-100 text-blue-800 flex items-center justify-center font-bold text-xs shadow-sm">
@@ -283,7 +287,7 @@ export default function PengurusPage() {
                     </td>
                     <td className="px-6 py-4 text-sm font-medium text-slate-600">{pengurus.nim || "-"}</td>
                     <td className="px-6 py-4 text-sm text-slate-600">
-                      <span className="bg-slate-100 text-slate-700 px-3 py-1 rounded-md text-xs font-bold border border-slate-200">
+                      <span className="bg-white/80 text-slate-700 px-3 py-1 rounded-md text-xs font-bold border border-white/50 shadow-sm">
                         {pengurus.divisi}
                       </span>
                     </td>
@@ -293,13 +297,13 @@ export default function PengurusPage() {
                         <div className="flex items-center justify-center gap-2 opacity-0 group-hover:opacity-100 transition-opacity">
                           <button 
                             onClick={() => handleEditKlik(pengurus)}
-                            className="p-2 text-blue-600 bg-blue-50 hover:bg-blue-100 rounded-lg transition-colors" title="Edit"
+                            className="p-2 text-blue-600 bg-blue-50/80 hover:bg-blue-100 rounded-lg transition-colors shadow-sm" title="Edit"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M16.862 4.487l1.687-1.688a1.875 1.875 0 112.652 2.652L10.582 16.07a4.5 4.5 0 01-1.897 1.13L6 18l.8-2.685a4.5 4.5 0 011.13-1.897l8.932-8.931zm0 0L19.5 7.125M18 14v4.75A2.25 2.25 0 0115.75 21H5.25A2.25 2.25 0 013 18.75V8.25A2.25 2.25 0 015.25 6H10" /></svg>
                           </button>
                           <button 
                             onClick={() => handleHapus(pengurus.id, pengurus.full_name)}
-                            className="p-2 text-red-600 bg-red-50 hover:bg-red-100 rounded-lg transition-colors" title="Hapus"
+                            className="p-2 text-red-600 bg-red-50/80 hover:bg-red-100 rounded-lg transition-colors shadow-sm" title="Hapus"
                           >
                             <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" strokeWidth="2" stroke="currentColor" className="w-4 h-4"><path strokeLinecap="round" strokeLinejoin="round" d="M14.74 9l-.346 9m-4.788 0L9.26 9m9.968-3.21c.342.052.682.107 1.022.166m-1.022-.165L18.16 19.673a2.25 2.25 0 01-2.244 2.077H8.084a2.25 2.25 0 01-2.244-2.077L4.772 5.79m14.456 0a48.108 48.108 0 00-3.478-.397m-12 .562c.34-.059.68-.114 1.022-.165m0 0a48.11 48.11 0 013.478-.397m7.5 0v-.916c0-1.18-.91-2.164-2.09-2.201a51.964 51.964 0 00-3.32 0c-1.18.037-2.09 1.022-2.09 2.201v.916m7.5 0a48.667 48.667 0 00-7.5 0" /></svg>
                           </button>
@@ -325,7 +329,7 @@ export default function PengurusPage() {
       {/* POPUP MODAL TAMBAH / EDIT PENGURUS */}
       {isModalOpen && (
         <div className="fixed inset-0 z-[100] flex items-center justify-center p-4">
-          <div className="absolute inset-0 bg-[#0a192f]/60 backdrop-blur-sm transition-opacity" onClick={closeModalAndReset}></div>
+          <div className="absolute inset-0 bg-[#0a192f]/60 backdrop-blur-md transition-opacity" onClick={closeModalAndReset}></div>
           
           <div className="relative bg-white rounded-3xl shadow-2xl w-full max-w-lg overflow-hidden animate-in zoom-in-95 duration-300 border border-slate-100">
             <div className="px-8 py-6 border-b border-slate-100 flex justify-between items-center bg-gradient-to-r from-slate-50 to-white">
@@ -414,7 +418,7 @@ export default function PengurusPage() {
                 <button type="button" onClick={closeModalAndReset} className="flex-1 px-4 py-3.5 text-sm font-bold text-slate-600 bg-slate-100 hover:bg-slate-200 rounded-xl transition-all">
                   Batal
                 </button>
-                <button type="submit" disabled={isSubmitting} className="flex-1 px-4 py-3.5 text-sm font-bold text-white bg-gradient-to-r from-[#0a192f] to-[#1e3a8a] hover:from-[#1e3a8a] hover:to-[#0a192f] rounded-xl shadow-lg shadow-blue-900/20 transition-all transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed">
+                <button type="submit" disabled={isSubmitting} className="flex-1 px-4 py-3.5 text-sm font-bold text-white bg-[#0a192f] hover:bg-blue-900 rounded-xl shadow-lg shadow-blue-900/20 transition-all transform hover:-translate-y-0.5 disabled:opacity-70 disabled:cursor-not-allowed">
                   {isSubmitting ? "Memproses..." : (editId ? "Simpan Perubahan" : "Simpan Data")}
                 </button>
               </div>
